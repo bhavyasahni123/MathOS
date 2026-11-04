@@ -1,61 +1,64 @@
 # MATH/OS
 
-**Learn to understand.**
+A single-author technical publishing system: a public knowledge library and a private CMS for mathematics, programming, electronics, and AI notes.
 
-MATH/OS is an independent technical knowledge archive for mathematics, programming and systems, electronics, and artificial intelligence. It pairs a public reading experience with a private, single-author content management system for writing, organizing, and publishing technical notes.
+**[Live demo](https://math-os-topaz.vercel.app/)** · [Application routes](src/app) · [Server implementation](src/server)
 
-Its visual identity combines grid backgrounds, strong typography, cream and charcoal surfaces, and restrained acid-green accents.
+**Stack:** Next.js 16, React 19, TypeScript, Tailwind CSS 4, BlockNote, Neon PostgreSQL, Drizzle, and Cloudinary. [Dependencies and scripts](package.json)
 
-## Features
+## Architecture
 
-### Public knowledge archive
+```mermaid
+flowchart LR
+    Author[Author and BlockNote editor] --> Auth[Session and CSRF checks]
+    Auth --> Admin[Draft and publishing services]
+    Auth --> DB
+    Admin --> DB[(Neon PostgreSQL)]
+    Reader[Public reader] --> Public[Current published snapshots]
+    Public --> DB
+    Author --> Media[Authorized media service]
+    Reader --> Media
+    Media --> DB
+    Media --> Cloudinary[Cloudinary authenticated images]
+```
 
-- Hierarchical navigation: **Subjects → Chapters → Pages**.
-- Database-backed library and reader that show published content only.
-- Rich technical articles with code highlighting, LaTeX equations, Mermaid diagrams, tables, and images.
-- Stable page-ID links and redirects when hierarchical URLs change.
-- Responsive layouts for desktop, tablet, and mobile.
+The boundaries above correspond to the [editor](src/components/admin/BlockEditor.tsx), [HTTP authorization layer](src/server/http.ts), [content services](src/server/content), and [media service](src/server/media.ts). Database access is [server-only](src/server/db/index.ts); its node-postgres pool supports interactive transactions and attaches to Vercel's runtime lifecycle.
 
-### Private author workspace
+## Implementation and trade-offs
 
-- Dashboard with content statistics, recent edits, and quick creation actions.
-- Hierarchical explorer with creation, renaming, ordering, moves, and recycling.
-- Block editor with formatted text, code, equations, diagrams, and internal links.
-- Private autosave with version-conflict detection, save status, and navigation guards.
-- Authenticated previews and explicit publish, update, and unpublish actions.
-- Cloudinary image library with upload progress and reference-aware deletion.
-- Recycle bin with restoration and confirmed permanent deletion.
-- Settings that report configuration status without displaying secrets.
-
-### Authentication and publishing
-
-The site has one administrator and no public registration. Passwords are hashed with Argon2id; sessions and login rate limits persist in PostgreSQL. Administrative mutations require server-side authorization and CSRF checks. Production sessions use Secure, HttpOnly cookies.
-
-Private drafts are separate from published snapshots. Autosaving does not update the public article; publishing creates a snapshot transactionally. Uploaded media is delivered through an authorization gate rather than exposing private draft assets directly.
-
-## Technology stack
-
-| Layer | Technologies |
+| Area | Implementation and consequence |
 | --- | --- |
-| Application | Next.js 16 App Router, React 19, TypeScript |
-| Styling | Tailwind CSS 4, scoped CSS, Lucide icons |
-| Editor | BlockNote, Mantine |
-| Technical rendering | KaTeX, Mermaid, Highlight.js, DOMPurify |
-| Database | Neon PostgreSQL, Drizzle ORM, node-postgres |
-| Validation | Zod |
-| Authentication | Argon2id, server-managed database sessions |
-| Media | Cloudinary |
-| Quality tooling | ESLint, TypeScript, Vitest, Playwright |
-| Deployment target | Vercel, Node.js 24.x |
+| **Technical editing** | [BlockNote integration](src/components/admin/BlockEditor.tsx) defines math, Mermaid, asset, and stable-ID note-link blocks alongside standard text/table/code blocks. A [legacy-document adapter](src/lib/editor-adapter.ts) supports existing documents; [Zod validation](src/lib/editor-validation.ts) constrains structure and URLs. BlockNote supplies editing primitives; the application owns serialization, saving, and publishing. |
+| **Rendering** | [KaTeX and Mermaid rendering](src/components/reader/TechnicalBlocks.tsx) disables KaTeX trust, uses Mermaid strict mode, and sanitizes SVG with DOMPurify. [Code highlighting](src/components/reader/CodeBlock.tsx) displays examples without execution. |
+| **Data model** | The [Drizzle schema](src/server/db/schema.ts) combines UUIDs, foreign keys, partial unique slug indexes, ordering, and JSONB documents. [Versioned SQL migrations](drizzle) make schema changes explicit. Content writes acquire a shared CMS row lock: straightforward consistency for one author, with limited write concurrency. [Transaction wrapper](src/server/content/admin.ts) |
+| **Identity and routing** | [Stable `/notes/[id]` resolution](src/app/notes/%5Bid%5D/page.tsx) separates page identity from location. [Rename/move operations](src/server/content/admin.ts) maintain redirects; the [public resolver](src/server/content/public.ts) follows them with bounded traversal. [Migration metadata](src/server/db/schema.ts) retains optional legacy-topic backlinks; topics are no longer required or displayed. |
+| **Authentication** | [Argon2id hashing and token primitives](src/server/auth/crypto.ts), [database sessions and rate limits](src/server/auth/service.ts), and [Origin/CSRF enforcement](src/server/http.ts) protect a single administrator. Sessions have 12-hour absolute and 60-minute idle expiry. The [login route](src/app/api/admin/auth/login/route.ts) sets HttpOnly, SameSite Strict cookies and Secure cookies under HTTPS. Persistent checks cost database round trips; [request-scoped memoization](src/server/auth/page-guard.ts) avoids duplicate page/layout checks without sharing authentication across requests. |
+| **Media controls** | The [media service](src/server/media.ts) checks PNG/JPEG/WebP signatures, enforces a 3 MiB limit, uploads as Cloudinary `authenticated` assets, and blocks deletion while drafts or snapshots reference them. The [delivery endpoint](src/app/api/media/%5Bid%5D/route.ts) proxies signed provider URLs only for an administrator or a current published reference. Private, no-store delivery favors access control over CDN caching; historical references can retain otherwise unused images. |
 
-## Hierarchy migration
 
-The active hierarchy is **Subject → Chapter → Page**. Migration `drizzle/0003_flatten_topic_level.sql` moves existing pages directly under chapters while preserving stable page IDs, drafts, publication snapshots, media references, internal links, and administrator credentials. Duplicate sibling slugs receive deterministic ID-based suffixes. Old page URLs redirect to their new addresses; old topic indexes redirect to chapters unless that address is now a canonical page.
+## Setup and deployment
 
-Pages hidden under deleted topics remain hidden and receive restorable page recycle entries. Old topic rows and optional page backlinks are retained as migration history, without appearing in admin or public navigation or being required for new content.
+Use **Node.js 24.x** and install from the lockfile with `npm ci`. [Runtime requirement](package.json)
 
-For another installation, stop old application instances, create a database backup, review and test the migration on a data-copy branch, then run `npm.cmd run db:migrate` explicitly and deploy/restart the matching application code. Do not reset the database or automatically migrate on every Vercel build. Rollback requires the pre-migration database backup together with the matching old application version.
+Create `.env.local` from [.env.example](.env.example), preserving an existing configured file. Set `APP_ORIGIN=http://localhost:3000`, a random `AUTH_SECRET` of at least 32 characters, a pooled `DATABASE_URL`, and a direct `DATABASE_URL_UNPOOLED` for migrations. Add the three Cloudinary variables for uploads. [Configuration validation](src/server/env.ts) · [Connection selection](src/server/db/connection-options.ts)
 
-Verification: `npm.cmd test` covers migration preservation, slug collisions, redirects, deletion state, direct chapter/page operations and purging. `npm.cmd run test:cms` exercises admin creation, private previews, publication and public reading using an isolated environment. `scripts/check-hierarchy.ts` captures/verifies integrity fingerprints without printing documents or credentials. `node scripts/hierarchy-branch.mjs` creates a temporary data-copy test branch; `--cleanup` removes it; `--backup` creates a separate seven-day backup. Never run the synthetic seeder against a production or data-copy branch.
+For a **new database only**, review the SQL before running:
+
+```bash
+npm run db:migrate
+npm run admin:setup
+```
+
+[Setup](scripts/setup-admin.ts) stores the password hash and refuses to overwrite an existing administrator. Existing installations skip initialization. Start locally with:
+
+```bash
+npm run admin:check
+npm run dev
+```
+
+Open `http://localhost:3000` or `/admin`. Windows PowerShell users can substitute `npm.cmd` for `npm`.
+
+For Vercel, use Node.js 24.x, install `npm ci`, build `npm run build`, and configure server-only variables in the target environment. Production `APP_ORIGIN` must match the HTTPS domain exactly, without a trailing slash; redeploy after changing variables. Apply migrations explicitly outside builds. [.env template](.env.example) · [Origin enforcement](src/server/env.ts) · [Migration runner](scripts/migrate.ts)
+
 
 
