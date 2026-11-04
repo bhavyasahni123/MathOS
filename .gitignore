@@ -1,0 +1,55 @@
+node_modules/
+.next/
+.next-cms-test/
+.next-*/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# Local secrets, migration fingerprints and backup metadata
+.env*
+.env.hierarchy-*
+.env.cms-test
+!.env.example
+.npm-cache/
+playwright-report/
+.neon
+
+# Hosting metadata and local tooling
+.vercel/
+.agents/
+.codex/
+skills-lock.json
+
+# Generated output, caches and reports
+coverage/
+.turbo/
+.cache/
+.eslintcache
+.stylelintcache
+blob-report/
+playwright/.cache/
+playwright/.auth/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.log
+*.pid
+*.pid.lock
+
+# Local editor and operating system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Private credentials and local database exports
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+*.backup
+

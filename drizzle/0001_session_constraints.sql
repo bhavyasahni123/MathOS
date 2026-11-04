@@ -1,0 +1,5 @@
+ALTER TABLE "admin_sessions" ADD COLUMN "credential_id" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
+ALTER TABLE "admin_sessions" ADD CONSTRAINT "admin_sessions_credential_id_admin_credentials_id_fk" FOREIGN KEY ("credential_id") REFERENCES "public"."admin_credentials"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "admin_credentials" ADD CONSTRAINT "credential_hash_check" CHECK ("admin_credentials"."password_hash" like '$argon2id$%');--> statement-breakpoint
+ALTER TABLE "admin_sessions" ADD CONSTRAINT "session_hash_check" CHECK ("admin_sessions"."token_hash" ~ '^[0-9a-f]{64}$');--> statement-breakpoint
+ALTER TABLE "admin_sessions" ADD CONSTRAINT "session_lifetime_check" CHECK ("admin_sessions"."expires_at" > "admin_sessions"."created_at" and "admin_sessions"."credential_version" > 0);
