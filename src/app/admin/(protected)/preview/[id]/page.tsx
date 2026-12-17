@@ -1,3 +1,5 @@
+import { documentOutline } from "@/lib/document-outline";
+import { RichDocument } from "@/components/reader/RichDocument";
 import { notFound } from "next/navigation";
 import { getDb } from "@/server/db";
 import { requireAdminPage } from "@/server/auth/page-guard";
@@ -31,12 +33,8 @@ export default async function Preview({
   const c = { ...chapter, pages: [note] };
   const s = { ...subject, shortTitle: subject.title, chapters: [c] };
   return (
-    <ArticleLayout
-      subject={s}
-      chapter={c}
-      page={note}
-      document={page.document}
-      preview
-    />
+    <ArticleLayout subject={s} chapter={c} page={note} preview toc={documentOutline(page.document)}>
+      <RichDocument document={page.document} />
+    </ArticleLayout>
   );
 }

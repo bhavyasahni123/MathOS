@@ -22,6 +22,9 @@ export interface EditorBlock {
     | "codeBlock"
     | "math"
     | "mermaid"
+    | "animation"
+    | "interactive"
+    | "callout"
     | "asset"
     | "noteLink";
   props: Record<string, string | number | boolean>;

@@ -1,6 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { getDb } from "@/server/db";
-import { createPublicStore } from "@/server/content/public";
+import { publishedContent } from "@/server/content/published-cache";
 import { uuid } from "@/server/validation";
 export const dynamic = "force-dynamic";
 export default async function StableNote({
@@ -10,7 +9,7 @@ export default async function StableNote({
 }) {
   const { id } = await params;
   if (!uuid.safeParse(id).success) notFound();
-  const page = await createPublicStore(getDb()).pageById(id);
+  const page = await publishedContent.pageById(id);
   if (!page) notFound();
   redirect(page.path);
 }

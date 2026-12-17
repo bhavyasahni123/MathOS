@@ -66,6 +66,7 @@ async function graph(db: Pick<Database, "select">): Promise<Node[]> {
 }
 function paths(nodes: Node[]) {
   const result = new Map<string, string>();
+  const byId = new Map(nodes.map((node) => [node.id, node]));
   for (const node of nodes) {
     const parts: string[] = [];
     let current: Node | undefined = node;
@@ -75,7 +76,7 @@ function paths(nodes: Node[]) {
         result.set(node.id, `/library/${parts.join("/")}`);
         break;
       }
-      current = nodes.find((n) => n.id === current!.parentId);
+      current = byId.get(current.parentId);
     }
   }
   return result;
@@ -85,13 +86,39 @@ function activeNode(nodes: Node[], id: string, kind: EntityKind) {
   invariant(node && paths(nodes).has(id), 404, "Content not found.");
   return node;
 }
-async function lock(tx: Tx) {
+async function requireActivePage(db: Pick<Database, "select">, pageId: string) {
+  const [page] = await db
+    .select({
+      id: tables.pages.id,
+      pageSlug: tables.pages.slug,
+      chapterSlug: tables.chapters.slug,
+      subjectSlug: tables.subjects.slug,
+    })
+    .from(tables.pages)
+    .innerJoin(tables.chapters, eq(tables.pages.chapterId, tables.chapters.id))
+    .innerJoin(
+      tables.subjects,
+      eq(tables.chapters.subjectId, tables.subjects.id),
+    )
+    .where(
+      and(
+        eq(tables.pages.id, pageId),
+        isNull(tables.pages.deletedAt),
+        isNull(tables.chapters.deletedAt),
+        isNull(tables.subjects.deletedAt),
+      ),
+    )
+    .limit(1);
+  invariant(page, 404, "Content not found.");
+  return page;
+}
+async function lock(tx: Tx, mode: "share" | "update" = "update") {
   await tx.insert(tables.cmsState).values({ id: 1 }).onConflictDoNothing();
   await tx
     .select()
     .from(tables.cmsState)
     .where(eq(tables.cmsState.id, 1))
-    .for("update");
+    .for(mode);
 }
 async function syncRedirects(
   tx: Tx,
@@ -131,45 +158,53 @@ async function syncRedirects(
 // No browser-facing entry point can construct this store without a verified session.
 export function createAdminStore(db: Database, principal: AdminPrincipal) {
   assertAdmin(principal);
-  const write = <T>(fn: (tx: Tx) => Promise<T>) =>
+  const write = <T>(
+    fn: (tx: Tx) => Promise<T>,
+    mode: "share" | "update" = "update",
+  ) =>
     db.transaction(async (tx) => {
-      await lock(tx);
+      await lock(tx, mode);
       return fn(tx);
     });
   return {
     async dashboard() {
-      const nodes = await graph(db);
-      const live = paths(nodes);
-      const drafts = await db
-        .select({
-          pageId: tables.pageDrafts.pageId,
-          title: tables.pageDrafts.title,
-          description: tables.pageDrafts.description,
-          version: tables.pageDrafts.version,
-          updatedAt: tables.pageDrafts.updatedAt,
-        })
-        .from(tables.pageDrafts);
-      const published = await db
-        .select({
-          pageId: tables.publishedSnapshots.pageId,
-          draftVersion: tables.publishedSnapshots.draftVersion,
-          publishedAt: tables.publishedSnapshots.publishedAt,
-        })
-        .from(tables.publishedSnapshots)
-        .where(eq(tables.publishedSnapshots.isCurrent, true));
-      const media = await db
-        .select({ id: tables.mediaAssets.id })
-        .from(tables.mediaAssets)
-        .where(
-          and(
-            isNull(tables.mediaAssets.deletedAt),
-            eq(tables.mediaAssets.status, "ready"),
+      const [nodes, drafts, published, media] = await Promise.all([
+        graph(db),
+        db
+          .select({
+            pageId: tables.pageDrafts.pageId,
+            title: tables.pageDrafts.title,
+            description: tables.pageDrafts.description,
+            version: tables.pageDrafts.version,
+            updatedAt: tables.pageDrafts.updatedAt,
+          })
+          .from(tables.pageDrafts),
+        db
+          .select({
+            pageId: tables.publishedSnapshots.pageId,
+            draftVersion: tables.publishedSnapshots.draftVersion,
+            publishedAt: tables.publishedSnapshots.publishedAt,
+          })
+          .from(tables.publishedSnapshots)
+          .where(eq(tables.publishedSnapshots.isCurrent, true)),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(tables.mediaAssets)
+          .where(
+            and(
+              isNull(tables.mediaAssets.deletedAt),
+              eq(tables.mediaAssets.status, "ready"),
+            ),
           ),
-        );
+      ]);
+      const live = paths(nodes);
+      const publishedByPage = new Map(
+        published.map((snapshot) => [snapshot.pageId, snapshot]),
+      );
       const entries = drafts
         .filter((d) => live.has(d.pageId))
         .map((d) => {
-          const current = published.find((p) => p.pageId === d.pageId);
+          const current = publishedByPage.get(d.pageId);
           return {
             ...d,
             path: live.get(d.pageId)!,
@@ -190,14 +225,13 @@ export function createAdminStore(db: Database, principal: AdminPrincipal) {
           published: entries.filter((e) => e.published).length,
           drafts: entries.filter((e) => !e.published || e.unpublishedChanges)
             .length,
-          media: media.length,
+          media: media[0]?.count ?? 0,
         },
       };
     },
     async preview(pageId: string) {
       uuid.parse(pageId);
-      const nodes = await graph(db);
-      activeNode(nodes, pageId, "page");
+      const page = await requireActivePage(db, pageId);
       const [draft] = await db
         .select()
         .from(tables.pageDrafts)
@@ -206,7 +240,7 @@ export function createAdminStore(db: Database, principal: AdminPrincipal) {
       return {
         ...draft,
         id: pageId,
-        path: paths(nodes).get(pageId)!,
+        path: `/library/${page.subjectSlug}/${page.chapterSlug}/${page.pageSlug}`,
         publishedAt: null,
         revision: draft.version,
       };
@@ -558,8 +592,7 @@ export function createAdminStore(db: Database, principal: AdminPrincipal) {
     },
     async draft(pageId: string) {
       uuid.parse(pageId);
-      const nodes = await graph(db);
-      activeNode(nodes, pageId, "page");
+      await requireActivePage(db, pageId);
       const [draft] = await db
         .select()
         .from(tables.pageDrafts)
@@ -569,8 +602,11 @@ export function createAdminStore(db: Database, principal: AdminPrincipal) {
     async autosave(pageId: string, input: z.input<typeof draftSchema>) {
       uuid.parse(pageId);
       const data = draftSchema.parse(input);
+      // Shared hierarchy fencing lets unrelated autosaves overlap. The draft's
+      // expectedVersion condition arbitrates writes to the same page; hierarchy,
+      // publication, and media deletion retain exclusive fencing.
       return write(async (tx) => {
-        activeNode(await graph(tx), pageId, "page");
+        await requireActivePage(tx, pageId);
         const [saved] = await tx
           .update(tables.pageDrafts)
           .set({
@@ -592,7 +628,7 @@ export function createAdminStore(db: Database, principal: AdminPrincipal) {
           });
         invariant(saved, 409, "Draft changed. Reload before saving.");
         return saved;
-      });
+      }, "share");
     },
     async publish(pageId: string, input: z.input<typeof publishSchema>) {
       uuid.parse(pageId);
@@ -620,39 +656,57 @@ export function createAdminStore(db: Database, principal: AdminPrincipal) {
         });
         const references = documentReferences(validated.document);
         const links = [...new Set(references.pages)];
-        for (const target of links) {
-          invariant(
-            live.has(target) &&
-              nodes.some((n) => n.id === target && n.kind === "page"),
-            409,
-            "An internal link target is unavailable.",
+        const pageIds = new Set(
+          nodes.filter((node) => node.kind === "page").map((node) => node.id),
+        );
+        invariant(
+          links.every((target) => live.has(target) && pageIds.has(target)),
+          409,
+          "An internal link target is unavailable.",
+        );
+        const externalLinks = links.filter((target) => target !== pageId);
+        if (externalLinks.length) {
+          const published = await tx
+            .select({ pageId: tables.publishedSnapshots.pageId })
+            .from(tables.publishedSnapshots)
+            .where(
+              and(
+                inArray(tables.publishedSnapshots.pageId, externalLinks),
+                eq(tables.publishedSnapshots.isCurrent, true),
+              ),
+            );
+          const publishedIds = new Set(
+            published.map((snapshot) => snapshot.pageId),
           );
-          if (target !== pageId) {
-            const [published] = await tx
-              .select({ id: tables.publishedSnapshots.id })
-              .from(tables.publishedSnapshots)
-              .where(
-                and(
-                  eq(tables.publishedSnapshots.pageId, target),
-                  eq(tables.publishedSnapshots.isCurrent, true),
-                ),
-              );
-            invariant(published, 409, "Publish internal link targets first.");
-          }
+          invariant(
+            externalLinks.every((target) => publishedIds.has(target)),
+            409,
+            "Publish internal link targets first.",
+          );
         }
         const assets = [...new Set(references.assets)];
-        for (const assetId of assets) {
-          const [asset] = await tx
-            .select()
+        if (assets.length) {
+          const ready = await tx
+            .select({
+              id: tables.mediaAssets.id,
+              providerId: tables.mediaAssets.providerId,
+            })
             .from(tables.mediaAssets)
             .where(
               and(
-                eq(tables.mediaAssets.id, assetId),
+                inArray(tables.mediaAssets.id, assets),
                 eq(tables.mediaAssets.status, "ready"),
                 isNull(tables.mediaAssets.deletedAt),
               ),
             );
-          invariant(asset?.providerId, 409, "A media asset is not ready.");
+          const readyIds = new Set(
+            ready.filter((asset) => asset.providerId).map((asset) => asset.id),
+          );
+          invariant(
+            assets.every((assetId) => readyIds.has(assetId)),
+            409,
+            "A media asset is not ready.",
+          );
         }
         const [latest] = await tx
           .select({ revision: max(tables.publishedSnapshots.revision) })

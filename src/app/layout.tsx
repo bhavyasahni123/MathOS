@@ -3,6 +3,7 @@ import { Space_Grotesk, Inter, JetBrains_Mono } from "next/font/google";
 import { SiteShell } from "@/components/layout/SiteShell";
 import "@/styles/globals.css";
 import "@/styles/cms.css";
+import "@/styles/obsidian.css";
 import "katex/dist/katex.min.css";
 const display = Space_Grotesk({
   subsets: ["latin"],

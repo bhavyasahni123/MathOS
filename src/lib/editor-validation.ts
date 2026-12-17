@@ -50,6 +50,17 @@ const props = z
     isToggleable: z.boolean().optional(),
     language: z.string().max(40).optional(),
     source: z.string().max(50000).optional(),
+    mode: z.enum(["animation", "orbit3d"]).optional(),
+    kind: z.enum(["definition", "theorem", "note"]).optional(),
+    filename: z.string().max(200).optional(),
+    html: z.string().max(50000).optional(),
+    css: z.string().max(50000).optional(),
+    javascript: z.string().max(50000).optional(),
+    height: z.number().int().min(160).max(800).optional(),
+    width: z.number().min(20).max(100).optional(),
+    alignment: z.enum(["left", "center", "right"]).optional(),
+    preset: z.enum(["orbit", "wave"]).optional(),
+    duration: z.number().min(1).max(20).optional(),
     assetId: z.union([z.uuid(), z.literal("")]).optional(),
     alt: z.string().max(1000).optional(),
     caption: z.string().max(2000).optional(),
@@ -111,6 +122,9 @@ const block: z.ZodType<EditorBlock> = z.lazy(() =>
         "codeBlock",
         "math",
         "mermaid",
+        "animation",
+        "interactive",
+        "callout",
         "asset",
         "noteLink",
       ]),
@@ -120,6 +134,8 @@ const block: z.ZodType<EditorBlock> = z.lazy(() =>
     })
     .strict()
     .superRefine((value, ctx) => {
+      if (value.type === "interactive" && value.props.mode === undefined)
+        value.props.mode = "animation";
       if (
         value.type === "table" &&
         (!value.content || Array.isArray(value.content))
@@ -131,6 +147,25 @@ const block: z.ZodType<EditorBlock> = z.lazy(() =>
         !Array.isArray(value.content)
       )
         ctx.addIssue({ code: "custom", message: "Inline content required" });
+      if (
+        value.type === "animation" &&
+        (!value.props.preset || value.props.duration === undefined)
+      )
+        ctx.addIssue({
+          code: "custom",
+          message: "Animation preset and duration required",
+        });
+      if (
+        value.type === "interactive" &&
+        ((["html", "css", "javascript"] as const).some(
+          (key) => typeof value.props[key] !== "string",
+        ) ||
+          value.props.height === undefined)
+      )
+        ctx.addIssue({
+          code: "custom",
+          message: "Interactive source and height required",
+        });
       if (value.type === "asset" && !value.props.assetId)
         ctx.addIssue({ code: "custom", message: "Choose an uploaded asset" });
       if (value.type === "noteLink" && !value.props.pageId)

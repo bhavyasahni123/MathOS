@@ -33,6 +33,7 @@ export function LibraryDrawer({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const panel = useRef<HTMLElement>(null);
+  const hasDirectory = useRef(false);
   const subject = subjects.find((s) => s.slug === path[0]);
   const chapter = subject?.chapters.find((c) => c.slug === path[1]);
   useEffect(() => {
@@ -40,7 +41,7 @@ export function LibraryDrawer({
     const controller = new AbortController();
     void Promise.resolve().then(() => {
       if (!controller.signal.aborted) {
-        setLoading(true);
+        setLoading(!hasDirectory.current);
         setError("");
       }
     });
@@ -53,8 +54,20 @@ export function LibraryDrawer({
         return response.json();
       })
       .then((tree) => {
-        setSubjects(publicSubjects(tree));
-        setPath([]);
+        if (controller.signal.aborted) return;
+        hasDirectory.current = true;
+        const next = publicSubjects(tree);
+        setSubjects(next);
+        setPath((current) => {
+          const selectedSubject = next.find(
+            (subject) => subject.slug === current[0],
+          );
+          if (!selectedSubject) return [];
+          const selectedChapter = selectedSubject.chapters.find(
+            (chapter) => chapter.slug === current[1],
+          );
+          return selectedChapter ? current.slice(0, 2) : current.slice(0, 1);
+        });
       })
       .catch(() => {
         if (!controller.signal.aborted)

@@ -2,7 +2,7 @@ import { defineConfig } from "@playwright/test";
 
 export default defineConfig({
   testDir: "./tests",
-  testMatch: "public-smoke.spec.ts",
+  testMatch: ["public-smoke.spec.ts", "interactive-browser.spec.ts"],
   outputDir: "test-results/public",
   fullyParallel: true,
   workers: 2,

@@ -1,6 +1,7 @@
+import { documentOutline } from "@/lib/document-outline";
+import { RichDocument } from "@/components/reader/RichDocument";
 import { notFound, permanentRedirect } from "next/navigation";
-import { getDb } from "@/server/db";
-import { createPublicStore } from "@/server/content/public";
+import { publishedContent } from "@/server/content/published-cache";
 import { publicSubjects } from "@/lib/public-library";
 import { Breadcrumbs } from "@/components/navigation/Breadcrumbs";
 import { SubjectIndex } from "@/components/library/SubjectIndex";
@@ -13,7 +14,7 @@ export default async function LibraryPath({
 }) {
   const { path } = await params;
   if (path.length > 4) notFound();
-  const store = createPublicStore(getDb());
+  const store = publishedContent;
   const url = `/library/${path.join("/")}`;
   const resolved = await store.resolve(url);
   if (!resolved) notFound();
@@ -27,12 +28,14 @@ export default async function LibraryPath({
     if (!chapter || !page) notFound();
     return (
       <ArticleLayout
+        toc={documentOutline(resolved.page.document)}
         subject={subject}
         chapter={chapter}
         page={{ ...page, readingMinutes: resolved.page.readingMinutes }}
-        document={resolved.page.document}
-        publishedAt={resolved.page.publishedAt.toISOString()}
-      />
+        publishedAt={new Date(resolved.page.publishedAt).toISOString()}
+      >
+        <RichDocument document={resolved.page.document} />
+      </ArticleLayout>
     );
   }
   const current = chapter ?? subject;

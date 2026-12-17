@@ -23,7 +23,9 @@
     "admin:setup": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/setup-admin.ts",
     "admin:password": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/setup-admin.ts --reset",
     "admin:check": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/check-admin.ts",
-    "format": "prettier --write src tests *.ts *.mjs *.json README.md"
+    "format": "prettier --write src tests *.ts *.mjs *.json README.md",
+    "measure:local": "node scripts/measure-performance.mjs current",
+    "measure:live": "node scripts/measure-live.mjs"
   },
   "dependencies": {
     "@blocknote/core": "^0.57.0",
@@ -42,7 +44,7 @@
     "katex": "^0.19.1",
     "lucide-react": "^0.468.0",
     "mermaid": "^12.2.0",
-    "next": "16.4.3",
+    "next": "16.5.2",
     "pg": "^8.23.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -65,7 +67,7 @@
     "@types/react-dom": "^19.0.0",
     "drizzle-kit": "0.31.11",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.4.3",
+    "eslint-config-next": "16.5.2",
     "prettier": "^3.9.10",
     "tailwindcss": "^4.1.0",
     "tsx": "^4.23.15",

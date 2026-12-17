@@ -1,11 +1,17 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Images are delivered through the authenticated media endpoint. */
 import { useRef, useState } from "react";
+import { InteractiveCodeBlock } from "@/components/reader/InteractiveCodeBlock";
+import { interactiveExample } from "@/lib/interactive-document";
+import { imageLayout } from "@/lib/image-layout";
+import { AnimationBlock } from "@/components/reader/AnimationBlock";
 import {
   BlockNoteSchema,
+  createBlockSpec,
   defaultBlockSpecs,
   defaultInlineContentSpecs,
   type BlockNoteEditor,
+  type BlockImplementation,
 } from "@blocknote/core";
 import {
   createReactBlockSpec,
@@ -67,6 +73,195 @@ const diagram = createReactBlockSpec(
     ),
   },
 );
+const animation = createReactBlockSpec(
+  {
+    type: "animation",
+    propSchema: {
+      preset: { default: "orbit", values: ["orbit", "wave"] as const },
+      duration: { default: 4 },
+      caption: { default: "" },
+    },
+    content: "none",
+  },
+  {
+    render: ({ block, editor }) => (
+      <section contentEditable={false} className="cms-source-block">
+        <label>
+          Animation
+          <select
+            value={block.props.preset}
+            disabled={!editor.isEditable}
+            onChange={(e) =>
+              editor.updateBlock(block, {
+                props: { preset: e.target.value as "orbit" | "wave" },
+              })
+            }
+          >
+            <option value="orbit">Circular motion</option>
+            <option value="wave">Wave motion</option>
+          </select>
+        </label>
+        <label>
+          Cycle duration (seconds)
+          <input
+            type="number"
+            min={1}
+            max={20}
+            value={block.props.duration}
+            disabled={!editor.isEditable}
+            onChange={(e) => {
+              const duration = Number(e.target.value);
+              if (Number.isFinite(duration) && duration >= 1 && duration <= 20)
+                editor.updateBlock(block, { props: { duration } });
+            }}
+          />
+        </label>
+        <label>
+          Caption
+          <input
+            maxLength={2000}
+            value={block.props.caption}
+            disabled={!editor.isEditable}
+            onChange={(e) =>
+              editor.updateBlock(block, { props: { caption: e.target.value } })
+            }
+          />
+        </label>
+        <AnimationBlock {...block.props} />
+      </section>
+    ),
+  },
+);
+const callout = createReactBlockSpec(
+  {
+    type: "callout",
+    propSchema: {
+      kind: {
+        default: "definition",
+        values: ["definition", "theorem", "note"] as const,
+      },
+    },
+    content: "inline",
+  },
+  {
+    render: ({ block, editor, contentRef }) => (
+      <aside className="technical-callout">
+        <select
+          contentEditable={false}
+          aria-label="Callout type"
+          value={block.props.kind}
+          disabled={!editor.isEditable}
+          onChange={(event) =>
+            editor.updateBlock(block, {
+              props: {
+                kind: event.target.value as "definition" | "theorem" | "note",
+              },
+            })
+          }
+        >
+          <option value="definition">Definition</option>
+          <option value="theorem">Theorem</option>
+          <option value="note">Note</option>
+        </select>
+        <div ref={contentRef} />
+      </aside>
+    ),
+  },
+);
+const interactive = createReactBlockSpec(
+  {
+    type: "interactive",
+    propSchema: {
+      mode: { default: "animation", values: ["animation", "orbit3d"] as const },
+      html: { default: "" },
+      css: { default: "" },
+      javascript: { default: "" },
+      height: { default: 320 },
+      caption: { default: "" },
+    },
+    content: "none",
+  },
+  {
+    render: ({ block, editor }) => (
+      <section
+        contentEditable={false}
+        className="cms-source-block"
+        onKeyDown={(event) => event.stopPropagation()}
+      >
+        <div
+          className="visualization-mode"
+          role="group"
+          aria-label="Visualization mode"
+        >
+          {(["animation", "orbit3d"] as const).map((mode) => (
+            <button
+              type="button"
+              key={mode}
+              aria-pressed={block.props.mode === mode}
+              disabled={!editor.isEditable}
+              onClick={() => editor.updateBlock(block, { props: { mode } })}
+            >
+              {mode === "animation"
+                ? "Animation (Replay)"
+                : "3D Object (Orbit)"}
+            </button>
+          ))}
+        </div>
+        <p className="cms-muted">
+          Self-contained HTML, CSS, and JavaScript. External libraries and
+          network requests are blocked. Run restarts the preview with your
+          latest edits.
+        </p>
+        {(["html", "css", "javascript"] as const).map((language) => (
+          <label key={language}>
+            {language === "javascript" ? "JavaScript" : language.toUpperCase()}
+            <textarea
+              spellCheck={false}
+              maxLength={50000}
+              value={block.props[language]}
+              disabled={!editor.isEditable}
+              onChange={(event) =>
+                editor.updateBlock(block, {
+                  props: { [language]: event.target.value },
+                })
+              }
+            />
+          </label>
+        ))}
+        <label>
+          Preview height: {block.props.height}px
+          <input
+            type="range"
+            min={160}
+            max={800}
+            step={20}
+            value={block.props.height}
+            disabled={!editor.isEditable}
+            onChange={(event) =>
+              editor.updateBlock(block, {
+                props: { height: Number(event.target.value) },
+              })
+            }
+          />
+        </label>
+        <label>
+          Caption
+          <input
+            maxLength={2000}
+            value={block.props.caption}
+            disabled={!editor.isEditable}
+            onChange={(event) =>
+              editor.updateBlock(block, {
+                props: { caption: event.target.value },
+              })
+            }
+          />
+        </label>
+        <InteractiveCodeBlock key={block.props.mode} {...block.props} />
+      </section>
+    ),
+  },
+);
 const asset = createReactBlockSpec(
   {
     type: "asset",
@@ -74,13 +269,65 @@ const asset = createReactBlockSpec(
       assetId: { default: "" },
       alt: { default: "" },
       caption: { default: "" },
+      width: { default: 100 },
+      alignment: {
+        default: "center",
+        values: ["left", "center", "right"] as const,
+      },
     },
     content: "none",
   },
   {
     render: ({ block, editor }) => (
       <figure contentEditable={false} className="cms-image-block">
-        <img src={`/api/media/${block.props.assetId}`} alt={block.props.alt} />
+        <img
+          src={`/api/media/${block.props.assetId}`}
+          alt={block.props.alt}
+          style={{
+            ...imageLayout(block.props.width, block.props.alignment),
+            display: "block",
+          }}
+        />
+        <div
+          className="cms-image-layout"
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <label>
+            Image width: {block.props.width}%
+            <input
+              type="range"
+              min={20}
+              max={100}
+              step={5}
+              value={block.props.width}
+              disabled={!editor.isEditable}
+              onChange={(event) =>
+                editor.updateBlock(block, {
+                  props: { width: Number(event.target.value) },
+                })
+              }
+            />
+          </label>
+          <label>
+            Alignment
+            <select
+              value={block.props.alignment}
+              disabled={!editor.isEditable}
+              onChange={(event) =>
+                editor.updateBlock(block, {
+                  props: {
+                    alignment: event.target.value as
+                      "left" | "center" | "right",
+                  },
+                })
+              }
+            >
+              <option value="left">Left</option>
+              <option value="center">Center</option>
+              <option value="right">Right</option>
+            </select>
+          </label>
+        </div>
         <label>
           Image description
           <input
@@ -168,9 +415,33 @@ const schema = BlockNoteSchema.create({
     bulletListItem: defaultBlockSpecs.bulletListItem,
     numberedListItem: defaultBlockSpecs.numberedListItem,
     table: defaultBlockSpecs.table,
-    codeBlock: defaultBlockSpecs.codeBlock,
+    codeBlock: createBlockSpec<
+      "codeBlock",
+      { language: { default: string }; filename: { default: string } },
+      "plain"
+    >(
+      {
+        ...defaultBlockSpecs.codeBlock.config,
+        propSchema: {
+          ...defaultBlockSpecs.codeBlock.config.propSchema,
+          filename: { default: "" },
+        },
+      },
+      // BlockNote's editor type is invariant in its schema. The stock code
+      // renderer still handles language/plain content; filename is passive metadata.
+      defaultBlockSpecs.codeBlock
+        .implementation as unknown as BlockImplementation<
+        "codeBlock",
+        { language: { default: string }; filename: { default: string } },
+        "plain"
+      >,
+      defaultBlockSpecs.codeBlock.extensions,
+    )(),
     math: math(),
     mermaid: diagram(),
+    animation: animation(),
+    interactive: interactive(),
+    callout: callout(),
     asset: asset(),
     noteLink: noteLink(),
   },
@@ -223,6 +494,8 @@ export default function BlockEditor({
   const [selection, setSelection] = useState<{
     code: string;
     language: string;
+    filename: string;
+    id: string;
   } | null>(null);
   function add(block: PartialCmsBlock) {
     const [inserted] = editor.insertBlocks(
@@ -301,6 +574,8 @@ export default function BlockEditor({
               ? {
                   code: block.content.map((t) => t.text).join(""),
                   language: block.props.language,
+                  filename: block.props.filename,
+                  id: block.id,
                 }
               : null,
           );
@@ -319,9 +594,49 @@ export default function BlockEditor({
             setSelection({
               code: block.content.map((t) => t.text).join(""),
               language: block.props.language,
+              filename: block.props.filename,
+              id: block.id,
             });
         }}
       >
+        <details className="cms-writing-help">
+          <summary>Writing tools and examples</summary>
+          <dl>
+            <dt>LaTeX</dt>
+            <dd>
+              Use LaTeX for display equations or Inline math within a sentence.
+              Example: <code>{"E = mc^2"}</code>.
+            </dd>
+            <dt>Flowcharts</dt>
+            <dd>
+              Choose Flowchart / diagram, then edit its Mermaid source. Example:{" "}
+              <code>
+                {"flowchart LR\n  A[Input] --> B[Process] --> C[Output]"}
+              </code>
+              . Sequence diagrams are supported too.
+            </dd>
+            <dt>Tables</dt>
+            <dd>
+              Choose Table to insert an editable table. Use its row and column
+              controls to expand it.
+            </dd>
+            <dt>Animations</dt>
+            <dd>
+              Choose Visualization and select Animation (Replay) or 3D Object
+              (Orbit). Edit self-contained HTML, CSS, and JavaScript, then
+              Replay or Reset. Animation starts once when visible; reduced
+              motion disables automatic playback. External libraries, GIF and
+              video uploads are not supported.
+            </dd>
+            <dt>Pictures &amp; code</dt>
+            <dd>
+              Upload picture accepts PNG, JPEG, and WebP up to 3 MiB. Use Code
+              block, then select its language for highlighting. Uploaded images
+              have width and alignment controls that are saved with the
+              document.
+            </dd>
+          </dl>
+        </details>
         <div
           className="cms-editor-toolbar"
           role="toolbar"
@@ -432,7 +747,7 @@ export default function BlockEditor({
               })
             }
           >
-            Code
+            Code block
           </button>
           <button
             type="button"
@@ -464,14 +779,40 @@ export default function BlockEditor({
               })
             }
           >
-            Diagram
+            Flowchart / diagram
+          </button>
+
+          <button
+            type="button"
+            disabled={!editable}
+            onClick={() =>
+              add({
+                type: "interactive",
+                props: { ...interactiveExample, height: 320, caption: "" },
+              })
+            }
+          >
+            Visualization
+          </button>
+          <button
+            type="button"
+            disabled={!editable}
+            onClick={() =>
+              add({
+                type: "callout",
+                props: { kind: "definition" },
+                content: "",
+              })
+            }
+          >
+            Callout
           </button>
           <button
             type="button"
             disabled={!editable || uploading}
             onClick={() => fileInput.current?.click()}
           >
-            Image
+            Upload picture
           </button>
           <button
             type="button"
@@ -502,6 +843,28 @@ export default function BlockEditor({
                   <option key={language}>{language}</option>
                 ))}
               </select>
+            </label>
+            <label>
+              File path (optional)
+              <input
+                aria-label="Code file path"
+                maxLength={200}
+                placeholder="kernel/sched.c"
+                key={selection.id}
+                value={selection.filename}
+                onChange={(event) => {
+                  const block = editor.getTextCursorPosition().block;
+                  if (block.type === "codeBlock") {
+                    editor.updateBlock(block, {
+                      props: { filename: event.target.value },
+                    });
+                    setSelection({
+                      ...selection,
+                      filename: event.target.value,
+                    });
+                  }
+                }}
+              />
             </label>
             <details>
               <summary>Highlighted preview</summary>

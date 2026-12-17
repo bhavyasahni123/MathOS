@@ -1,9 +1,11 @@
 "use client";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 export function AdminLogin({ disabled = false }: { disabled?: boolean }) {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [visible, setVisible] = useState(false);
   const router = useRouter();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,29 +34,48 @@ export function AdminLogin({ disabled = false }: { disabled?: boolean }) {
     }
   }
   return (
-    <form onSubmit={submit}>
-      <p className="type-body">
+    <form onSubmit={submit} className="admin-login-form" aria-busy={busy}>
+      <div className="admin-login-label">
         <label htmlFor="admin-password">Admin password</label>
-      </p>
-      <p>
+        <span>Owner access</span>
+      </div>
+      <div className="admin-login-input">
         <input
           id="admin-password"
           name="password"
-          type="password"
+          type={visible ? "text" : "password"}
           autoComplete="current-password"
           required
           disabled={disabled || busy}
-          className="nav-button type-body"
+          placeholder="Enter your password"
+          aria-describedby={message ? "admin-login-message" : undefined}
         />
-      </p>
-      <p className="type-body" role="status">
+        <button
+          type="button"
+          className="password-visibility"
+          aria-label={visible ? "Hide password" : "Show password"}
+          aria-pressed={visible}
+          disabled={disabled || busy}
+          onClick={() => setVisible(!visible)}
+        >
+          {visible ? <EyeOff size={16} /> : <Eye size={16} />}
+        </button>
+      </div>
+      <p
+        id="admin-login-message"
+        className="admin-login-message"
+        role="status"
+        aria-live="polite"
+      >
         {message}
       </p>
       <button
-        className="brutalist-button type-button"
+        type="submit"
+        className="admin-login-submit"
         disabled={disabled || busy}
       >
-        {busy ? "SIGNING IN…" : "SIGN IN"}
+        <span>{busy ? "Signing in..." : "Sign in"}</span>
+        <ArrowRight size={16} />
       </button>
     </form>
   );

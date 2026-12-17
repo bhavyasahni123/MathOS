@@ -91,18 +91,21 @@ export function createAuthStore(
         "Authentication required.",
       );
       const now = clock();
-      const [credential] = await db
-        .select({ version: adminCredentials.version })
-        .from(adminCredentials)
-        .where(eq(adminCredentials.id, 1));
-      invariant(credential, 401, "Authentication required.");
       const [session] = await db
         .update(adminSessions)
         .set({ lastSeenAt: now })
         .where(
           and(
             eq(adminSessions.tokenHash, tokenHash(token)),
-            eq(adminSessions.credentialVersion, credential.version),
+            // Check the current credential version in the same statement as
+            // the session touch, preserving immediate logout/reset revocation.
+            eq(
+              adminSessions.credentialVersion,
+              sql`(
+              select ${adminCredentials.version} from ${adminCredentials}
+              where ${adminCredentials.id} = ${adminSessions.credentialId}
+            )`,
+            ),
             gt(adminSessions.expiresAt, now),
             gt(
               adminSessions.lastSeenAt,

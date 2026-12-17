@@ -24,6 +24,19 @@ export const privateHeaders = {
 export function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: privateHeaders });
 }
+// Public data may use the server publication cache, but browsers/CDNs must
+// revalidate each response so unpublication cannot linger in an independent TTL.
+export function publicJson(data: unknown, status = 200) {
+  return NextResponse.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "public, max-age=0, must-revalidate",
+      "CDN-Cache-Control": "no-store",
+      "Vercel-CDN-Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
 export function verifyOrigin(
   request: Request,
   expected: string,

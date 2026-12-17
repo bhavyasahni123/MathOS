@@ -510,8 +510,7 @@ a svg {
   bottom: 0;
   width: 380px;
   max-width: 90vw;
-  background-color: rgba(245, 242, 233, 0.96);
-  backdrop-filter: blur(8px);
+  background-color: var(--paper);
   border-left: var(--line);
   display: flex;
   flex-direction: column;
@@ -723,8 +722,18 @@ a svg {
 .reader-sidebar a {
   display: block;
   padding: 10px;
-  border-left: 3px solid var(--acid);
+  border-left: 2px solid transparent;
+  transition:
+    background 140ms ease,
+    border-color 140ms ease;
+}
+.reader-sidebar a:hover {
+  background: #a8bc6e12;
+}
+.reader-sidebar a[aria-current="page"] {
+  border-left-color: var(--acid);
   background: #a8bc6e20;
+  font-weight: 600;
 }
 .article {
   width: 100%;
@@ -738,6 +747,7 @@ a svg {
 }
 .article h1 {
   margin: 22px 0;
+  text-wrap: balance;
 }
 .article > .type-subtitle {
   color: var(--muted-light);
@@ -749,6 +759,7 @@ a svg {
 .article p {
   line-height: 1.85;
   margin-bottom: 18px;
+  text-wrap: pretty;
 }
 .article .type-label {
   color: var(--muted-light);

@@ -1,68 +1,76 @@
-"use client";
-import { useState } from "react";
+﻿"use client";
+import { useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
   ArrowRight,
-  PanelLeftClose,
-  PanelLeftOpen,
+  Menu,
   Printer,
   Sun,
   Moon,
+  ChevronDown,
 } from "lucide-react";
 import type { Subject, Chapter, NotePage } from "@/types/content";
 import { Breadcrumbs } from "@/components/navigation/Breadcrumbs";
-import { NoteContent } from "./NoteContent";
-import { RichDocument } from "./RichDocument";
-import type { BlockDocument } from "@/server/validation";
+import { useLibrary } from "@/components/layout/SiteShell";
 export function ArticleLayout({
   subject,
   chapter,
   page,
-  document,
+  children,
   publishedAt,
   preview = false,
+  toc = [],
 }: {
   subject: Subject;
   chapter: Chapter;
   page: NotePage;
-  document?: BlockDocument;
+  children: ReactNode;
   publishedAt?: string | null;
   preview?: boolean;
+  toc?: { id: string; title: string; level: number }[];
 }) {
-  const [sidebar, setSidebar] = useState(true);
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useState(true);
+  const openLibrary = useLibrary();
   const base = `/library/${subject.slug}/${chapter.slug}`;
   const index = chapter.pages.findIndex((p) => p.id === page.id);
   return (
     <main id="main" className="reader" data-theme={dark ? "dark" : "light"}>
       <div className="reader-toolbar">
-        <div>
-          <button
-            className="icon-button"
-            aria-label={
-              sidebar ? "Collapse note navigation" : "Expand note navigation"
-            }
-            aria-expanded={sidebar}
-            aria-controls="reader-navigation"
-            onClick={() => setSidebar(!sidebar)}
-          >
-            {sidebar ? (
-              <PanelLeftClose size={18} />
-            ) : (
-              <PanelLeftOpen size={18} />
-            )}
-          </button>
-          <span className="type-label">
-            {preview
-              ? "PRIVATE PREVIEW"
-              : document
-                ? "READING ROOM"
-                : "READING ROOM / DEMO"}
-          </span>
-        </div>
-        <span className="type-label">{page.readingMinutes} MIN READ</span>
-        <div>
+        <button
+          type="button"
+          className="directory-trigger"
+          onClick={openLibrary}
+        >
+          <Menu size={14} />
+          Directory
+        </button>
+        <div className="reader-tools">
+          <details className="toc-dropdown">
+            <summary>
+              On This Page <ChevronDown size={13} />
+            </summary>
+            <nav aria-label="On this page">
+              {toc.length ? (
+                toc.map((entry) => (
+                  <a
+                    key={entry.id}
+                    href={`#${entry.id}`}
+                    data-level={entry.level}
+                    onClick={(event) => {
+                      event.currentTarget
+                        .closest("details")
+                        ?.removeAttribute("open");
+                    }}
+                  >
+                    {entry.title}
+                  </a>
+                ))
+              ) : (
+                <span>No section headings in this note.</span>
+              )}
+            </nav>
+          </details>
           <button
             className="icon-button"
             onClick={() => setDark(!dark)}
@@ -70,114 +78,69 @@ export function ArticleLayout({
               dark ? "Use light reading theme" : "Use dark reading theme"
             }
           >
-            {dark ? <Sun size={18} /> : <Moon size={18} />}
+            {dark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
           <button
             className="icon-button"
             onClick={() => window.print()}
             aria-label="Print or save as PDF"
           >
-            <Printer size={18} />
+            <Printer size={16} />
           </button>
         </div>
       </div>
-      <div className="reader-body">
-        {sidebar && (
-          <aside id="reader-navigation" className="reader-sidebar">
-            <nav aria-label="Note hierarchy">
-              <Link
-                href={`/library/${subject.slug}`}
-                className="type-list-title"
-              >
-                {subject.shortTitle}
-              </Link>
-              {subject.chapters.map((c) => (
-                <details key={c.id} open={c.id === chapter.id}>
-                  <summary className="type-small">{c.title}</summary>
-                  {c.pages.map((p) => (
-                    <Link
-                      key={p.id}
-                      className="type-small"
-                      aria-current={p.id === page.id ? "page" : undefined}
-                      href={`/library/${subject.slug}/${c.slug}/${p.slug}`}
-                    >
-                      {p.title}
-                    </Link>
-                  ))}
-                </details>
-              ))}
-            </nav>
-          </aside>
-        )}
-        <article className="article">
-          <Breadcrumbs
-            items={[
-              { title: subject.shortTitle, href: `/library/${subject.slug}` },
-              {
-                title: chapter.title,
-                href: `/library/${subject.slug}/${chapter.slug}`,
-              },
-              { title: page.title },
-            ]}
-          />
-          <span className="type-label">
-            [ TECHNICAL NOTE / {String(index + 1).padStart(3, "0")} ]
+      <article className="article">
+        <Breadcrumbs
+          items={[
+            { title: subject.shortTitle, href: `/library/${subject.slug}` },
+            { title: chapter.title, href: base },
+            { title: page.title },
+          ]}
+        />
+        <h1 className="type-page-title">{page.title}</h1>
+        <p className="type-subtitle">{page.description}</p>
+        <div className="article-metadata">
+          <span>
+            {preview ? "Private draft" : "Monograph"}{" "}
+            {String(index + 1).padStart(2, "0")}
           </span>
-          <h1 className="type-page-title">{page.title}</h1>
-          <p className="type-subtitle">{page.description}</p>
+          <span>{page.readingMinutes} min read</span>
           {publishedAt && (
-            <p className="type-label">
-              PUBLISHED{" "}
+            <time dateTime={publishedAt}>
               {new Date(publishedAt).toLocaleDateString("en-GB", {
                 timeZone: "UTC",
               })}
-            </p>
+            </time>
           )}
-          {preview && (
-            <div className="demo-notice">
-              PRIVATE DRAFT PREVIEW — Visible only to the administrator. Not
-              published.
-            </div>
-          )}
-          {!document && (
-            <div className="demo-notice">
-              ILLUSTRATIVE NOTE — Sample content for the frontend demonstration.
-              This is not a published archive entry.
-            </div>
-          )}
-          {document ? (
-            <RichDocument document={document} />
-          ) : (
-            <NoteContent
-              subject={subject.slug}
-              worked={page.slug === "worked-example"}
-            />
-          )}
-          <nav
-            aria-label="Previous and next notes"
-            className="article-navigation type-button"
+        </div>
+        {preview && (
+          <div className="demo-notice">
+            Private preview. This draft is visible only to the administrator.
+          </div>
+        )}
+        {children}
+        <nav
+          aria-label="Previous and next notes"
+          className="article-navigation type-button"
+        >
+          <Link
+            href={index > 0 ? `${base}/${chapter.pages[index - 1].slug}` : base}
           >
-            {index > 0 ? (
-              <Link href={`${base}/${chapter.pages[index - 1].slug}`}>
-                <ArrowLeft size={17} /> PREVIOUS NOTE
-              </Link>
-            ) : (
-              <Link href={base}>
-                <ArrowLeft size={17} /> CHAPTER INDEX
-              </Link>
-            )}
-            {index < chapter.pages.length - 1 ? (
-              <Link href={`${base}/${chapter.pages[index + 1].slug}`}>
-                NEXT NOTE <ArrowRight size={17} />
-              </Link>
-            ) : (
-              <Link href="/library">
-                BACK TO ARCHIVE <ArrowRight size={17} />
-              </Link>
-            )}
-          </nav>
-        </article>
-      </div>
+            <ArrowLeft size={16} />
+            {index > 0 ? "Previous note" : "Chapter index"}
+          </Link>
+          <Link
+            href={
+              index < chapter.pages.length - 1
+                ? `${base}/${chapter.pages[index + 1].slug}`
+                : "/library"
+            }
+          >
+            {index < chapter.pages.length - 1 ? "Next note" : "Back to archive"}
+            <ArrowRight size={16} />
+          </Link>
+        </nav>
+      </article>
     </main>
   );
 }

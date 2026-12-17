@@ -1,11 +1,10 @@
-import { getDb } from "@/server/db";
-import { createPublicStore } from "@/server/content/public";
+import { publishedContent } from "@/server/content/published-cache";
 export const dynamic = "force-dynamic";
 import { SubjectIndex } from "@/components/library/SubjectIndex";
 import { Breadcrumbs } from "@/components/navigation/Breadcrumbs";
 export const metadata = { title: "The archive" };
 export default async function Library() {
-  const subjects = await createPublicStore(getDb()).library();
+  const subjects = await publishedContent.library();
   return (
     <main id="main" className="index-page light-grid grid-surface">
       <Breadcrumbs items={[{ title: "Library" }]} />

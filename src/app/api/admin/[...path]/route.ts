@@ -1,3 +1,5 @@
+import { invalidatePublishedContent } from "@/server/content/published-cache";
+import type { NextRequest } from "next/server";
 import { getDb } from "@/server/db";
 import { createAdminStore } from "@/server/content/admin";
 import { json, readJson, requireAdmin, withErrors } from "@/server/http";
@@ -127,7 +129,15 @@ const handler = withErrors(async (request) => {
   throw new CmsError(404, "Endpoint not found.");
 });
 export const GET = handler;
-export const POST = handler;
-export const PATCH = handler;
-export const PUT = handler;
-export const DELETE = handler;
+async function mutate(request: NextRequest) {
+  const response = await handler(request);
+  const privateDraftSave =
+    request.method === "PUT" &&
+    /\/pages\/[^/]+\/draft$/.test(request.nextUrl.pathname);
+  if (response.ok && !privateDraftSave) invalidatePublishedContent();
+  return response;
+}
+export const POST = mutate;
+export const PATCH = mutate;
+export const PUT = mutate;
+export const DELETE = mutate;

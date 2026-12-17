@@ -91,7 +91,21 @@ function pageDto(row: PublishedRow) {
     ),
   };
 }
-export function createPublicStore(db: Database) {
+export function createPublicStore(
+  db: Database,
+  loadDirectory = () => publishedRows(db, { metadataOnly: true }),
+) {
+  // One store belongs to one request. Share metadata only inside that request;
+  // never retain publication state across requests or cache private drafts.
+  let metadata: ReturnType<typeof publishedRows> | undefined;
+  const directory = () => {
+    if (!metadata)
+      metadata = loadDirectory().catch((error) => {
+        metadata = undefined;
+        throw error;
+      });
+    return metadata;
+  };
   return {
     async pageById(id: string) {
       uuid.parse(id);
@@ -118,7 +132,7 @@ export function createPublicStore(db: Database) {
         }[];
       };
       const tree: TreeSubject[] = [];
-      for (const row of await publishedRows(db, { metadataOnly: true })) {
+      for (const row of await directory()) {
         let subject = tree.find((s) => s.id === row.subjectId);
         if (!subject) {
           subject = {
@@ -160,7 +174,7 @@ export function createPublicStore(db: Database) {
     },
     async resolve(path: string) {
       pathSchema.parse(path);
-      const rows = await publishedRows(db, { metadataOnly: true });
+      const rows = await directory();
       const direct = rows.find((row) => canonicalPath(row) === path);
       if (direct) {
         const [full] = await publishedRows(db, { pageId: direct.id });

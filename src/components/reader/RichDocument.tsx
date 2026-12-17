@@ -1,4 +1,7 @@
-"use client";
+import "server-only";
+import { InteractiveCodeBlock } from "./InteractiveCodeBlock";
+import { imageLayout } from "@/lib/image-layout";
+import { AnimationBlock } from "./AnimationBlock";
 /* eslint-disable @next/next/no-img-element -- Session-protected media must bypass the public image optimizer. */
 import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
@@ -6,8 +9,9 @@ import type { BlockDocument } from "@/server/validation";
 import type { EditorBlock, Inline } from "@/types/editor";
 import { editableDocument } from "@/lib/editor-adapter";
 import { safeHref } from "@/lib/editor-validation";
-import { MathSource, MermaidSource } from "./TechnicalBlocks";
-import { CodeBlock } from "./CodeBlock";
+import { ServerMath as MathSource } from "./ServerMath";
+import { MermaidSource } from "./MermaidBlock";
+import { CodeBlock } from "./ServerCodeBlock";
 function inlineContent(items: Inline[]): ReactNode {
   return items.map((item, i) => {
     if (item.type === "inlineMath")
@@ -39,14 +43,34 @@ function Block({ block }: { block: EditorBlock }) {
       const level = Number(block.props.level ?? 1);
       body =
         level === 1 ? (
-          <h2 className="type-subheading">{content}</h2>
+          <h2 id={`section-${block.id}`} className="type-subheading">
+            {content}
+          </h2>
         ) : level === 2 ? (
-          <h3 className="type-list-title">{content}</h3>
+          <h3 id={`section-${block.id}`} className="type-list-title">
+            {content}
+          </h3>
         ) : (
-          <h4 className="type-list-title">{content}</h4>
+          <h4 id={`section-${block.id}`} className="type-list-title">
+            {content}
+          </h4>
         );
       break;
     }
+    case "callout":
+      body = (
+        <aside className="technical-callout">
+          <strong>
+            {block.props.kind === "theorem"
+              ? "Theorem"
+              : block.props.kind === "note"
+                ? "Note"
+                : "Definition"}
+          </strong>
+          <div>{content}</div>
+        </aside>
+      );
+      break;
     case "quote":
       body = <blockquote>{content}</blockquote>;
       break;
@@ -68,6 +92,11 @@ function Block({ block }: { block: EditorBlock }) {
       body = (
         <CodeBlock
           language={String(block.props.language ?? "text")}
+          filename={
+            typeof block.props.filename === "string"
+              ? block.props.filename
+              : undefined
+          }
           code={
             typeof block.content === "string"
               ? block.content
@@ -83,12 +112,33 @@ function Block({ block }: { block: EditorBlock }) {
     case "math":
       body = <MathSource source={String(block.props.source ?? "")} />;
       break;
+    case "animation":
+      body = (
+        <AnimationBlock
+          preset={String(block.props.preset)}
+          duration={Number(block.props.duration)}
+          caption={String(block.props.caption ?? "")}
+        />
+      );
+      break;
+    case "interactive":
+      body = (
+        <InteractiveCodeBlock
+          mode={block.props.mode === "orbit3d" ? "orbit3d" : "animation"}
+          html={String(block.props.html ?? "")}
+          css={String(block.props.css ?? "")}
+          javascript={String(block.props.javascript ?? "")}
+          height={Number(block.props.height ?? 320)}
+          caption={String(block.props.caption ?? "")}
+        />
+      );
+      break;
     case "mermaid":
       body = <MermaidSource source={String(block.props.source ?? "")} />;
       break;
     case "asset":
       body = (
-        <figure>
+        <figure style={imageLayout(block.props.width, block.props.alignment)}>
           <img
             src={`/api/media/${block.props.assetId}`}
             alt={String(block.props.alt ?? "")}

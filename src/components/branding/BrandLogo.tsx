@@ -9,6 +9,7 @@ export function BrandLogo() {
         width={1536}
         height={1024}
         priority
+        sizes="156px"
       />
     </Link>
   );

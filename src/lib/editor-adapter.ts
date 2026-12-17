@@ -4,7 +4,19 @@ const text = (value: string): Inline[] => [
   { type: "text", text: value, styles: {} },
 ];
 export function editableDocument(document: BlockDocument): EditorDocument {
-  if (document.version === 2) return document;
+  if (document.version === 2) {
+    function normalize(block: EditorBlock): EditorBlock {
+      return {
+        ...block,
+        props:
+          block.type === "interactive"
+            ? { mode: "animation", ...block.props }
+            : block.props,
+        children: block.children.map(normalize),
+      };
+    }
+    return { ...document, blocks: document.blocks.map(normalize) };
+  }
   const usedIds = new Set(document.blocks.map((b) => b.id));
   function childId(id: string, index: number) {
     if (index === 0) return id;
