@@ -45,7 +45,7 @@ const props = z
     textAlignment: z.enum(["left", "center", "right", "justify"]).optional(),
     textColor: z.string().max(40).optional(),
     backgroundColor: z.string().max(40).optional(),
-    level: z.number().int().min(1).max(3).optional(),
+    level: z.number().int().min(1).max(6).optional(),
     start: z.number().int().min(1).optional(),
     isToggleable: z.boolean().optional(),
     language: z.string().max(40).optional(),
